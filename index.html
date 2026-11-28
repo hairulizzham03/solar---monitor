@@ -111,23 +111,46 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 text-xs md:text-sm">
+            <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                <!-- Masa MYT -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-200">
+                    <i class="fa-regular fa-clock text-sky-400"></i>
+                    <div>
+                        <div id="myt-clock" class="font-mono font-semibold text-sky-300">--:--:-- MYT</div>
+                        <div id="myt-date" class="text-[10px] text-gray-400">Memuatkan tarikh...</div>
+                    </div>
+                </div>
+
+                <!-- Cuaca Pagoh -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-200">
+                    <span id="pagoh-weather-icon" class="text-base">⛅</span>
+                    <div>
+                        <div class="font-semibold text-amber-300">
+                            Pagoh: <span id="pagoh-temp">--.- °C</span>
+                        </div>
+                        <div id="pagoh-weather-desc" class="text-[10px] text-gray-400">Memuatkan cuaca...</div>
+                    </div>
+                </div>
+
+                <!-- Bin ID -->
                 <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-300">
                     <i class="fa-solid fa-network-wired text-amber-400"></i>
-                    <span class="text-gray-400">JSONBin Bin ID:</span>
+                    <span class="text-gray-400">Bin ID:</span>
                     <span id="esp-ip-display" class="font-mono text-amber-300 font-medium">6aea11c0...</span>
                 </div>
 
-                <div id="wifi-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-medium transition-all">
+                <!-- Status Sambungan -->
+                <div id="wifi-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-950/60 border border-red-500/30 text-red-400 font-medium transition-all">
                     <span class="relative flex h-2.5 w-2.5">
-                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                      <span id="status-ping" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span id="status-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
                     </span>
-                    <span id="wifi-status-text">JSONBin Disambungkan</span>
+                    <span id="wifi-status-text">Sambungan Terputus</span>
                 </div>
 
+                <!-- Kemas Kini Terakhir -->
                 <div class="px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-400 flex items-center gap-2">
-                    <i class="fa-regular fa-clock text-gray-400"></i>
+                    <i class="fa-solid fa-rotate text-gray-400"></i>
                     <span id="last-update-time">Menunggu Data...</span>
                 </div>
             </div>
@@ -492,9 +515,75 @@
 
         window.onload = function() {
             initCharts();
+            updateMYTClock();
+            setInterval(updateMYTClock, 1000);
+
+            fetchPagohWeather();
+            setInterval(fetchPagohWeather, 600000); // Kemas kini cuaca Pagoh setiap 10 minit
+
             fetchDataFromJSONBin();
             setInterval(fetchDataFromJSONBin, 3000); // Tarik data setiap 3 saat
         };
+
+        // 1. Jam Masa Nyata MYT (Asia/Kuala_Lumpur)
+        function updateMYTClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-MY', {
+                timeZone: 'Asia/Kuala_Lumpur',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            }).toUpperCase() + ' MYT';
+
+            const dateStr = now.toLocaleDateString('ms-MY', {
+                timeZone: 'Asia/Kuala_Lumpur',
+                weekday: 'short',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+
+            const clockEl = document.getElementById('myt-clock');
+            const dateEl = document.getElementById('myt-date');
+            if (clockEl) clockEl.textContent = timeStr;
+            if (dateEl) dateEl.textContent = dateStr;
+        }
+
+        // 2. Cuaca Semasa Kawasan Pagoh, Johor (Open-Meteo API)
+        async function fetchPagohWeather() {
+            const lat = 2.1489;
+            const lon = 102.7711;
+            const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKuala_Lumpur`;
+
+            try {
+                const res = await fetch(weatherUrl);
+                if (!res.ok) throw new Error('Weather fetch failed');
+                const wData = await res.json();
+                if (wData && wData.current) {
+                    const temp = Number(wData.current.temperature_2m).toFixed(1);
+                    const hum = wData.current.relative_humidity_2m;
+                    const code = wData.current.weather_code;
+                    const info = mapWeatherCode(code);
+
+                    document.getElementById('pagoh-temp').textContent = `${temp} °C`;
+                    document.getElementById('pagoh-weather-desc').textContent = `${info.label} • Lembap ${hum}%`;
+                    document.getElementById('pagoh-weather-icon').textContent = info.icon;
+                }
+            } catch (err) {
+                document.getElementById('pagoh-weather-desc').textContent = 'Cuaca luar talian';
+            }
+        }
+
+        function mapWeatherCode(code) {
+            if (code === 0) return { label: 'Cerah', icon: '☀️' };
+            if (code >= 1 && code <= 3) return { label: 'Separa Mendung', icon: '⛅' };
+            if (code === 45 || code === 48) return { label: 'Berkabus', icon: '🌫️' };
+            if (code >= 51 && code <= 67) return { label: 'Hujan Renyai', icon: '🌦️' };
+            if (code >= 80 && code <= 82) return { label: 'Hujan Lebat', icon: '🌧️' };
+            if (code >= 95) return { label: 'Ribut Petir', icon: '⛈️' };
+            return { label: 'Mendung', icon: '☁️' };
+        }
 
         function initCharts() {
             const chartFont = { family: 'Inter', size: 10 };
@@ -599,210 +688,222 @@
             });
         }
 
+        function setConnectedState(connected) {
+            const badge = document.getElementById('wifi-status-badge');
+            const text = document.getElementById('wifi-status-text');
+            const ping = document.getElementById('status-ping');
+            const dot = document.getElementById('status-dot');
+
+            if (connected) {
+                badge.className = "flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-medium transition-all";
+                text.textContent = "JSONBin Disambungkan";
+                ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75";
+                dot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500";
+            } else {
+                badge.className = "flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-950/60 border border-red-500/30 text-red-400 font-medium transition-all";
+                text.textContent = "Sambungan Terputus";
+                ping.className = "hidden";
+                dot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500";
+            }
+        }
+
+        function updateGauge(circleId, pctId, value, maxVal) {
+            const circle = document.getElementById(circleId);
+            const pctLabel = document.getElementById(pctId);
+            const clampedPct = Math.max(0, Math.min(100, (value / maxVal) * 100));
+            const offset = 100 - clampedPct;
+            if (circle) circle.style.strokeDashoffset = offset;
+            if (pctLabel) pctLabel.textContent = `${Math.round(clampedPct)}%`;
+        }
+
         async function fetchDataFromJSONBin() {
             try {
                 const response = await fetch(URL, {
-                    headers: { "X-Master-Key": MASTER_KEY }
+                    headers: {
+                        "X-Master-Key": MASTER_KEY
+                    }
                 });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
                 const data = await response.json();
-                const record = data.record;
+                const record = data.record || {};
 
-                const solarV = Number(record.solar_voltage || 0);
-                const batteryV = Number(record.battery_voltage || 0);
-                const current = Number(record.current || 0);
-                const power = Number(record.power || (batteryV * current));
-                const temp = Number(record.temperature || 0);
-                const hum = Number(record.humidity || 0);
+                setConnectedState(true);
 
-                processIncomingData(solarV, batteryV, current, power, temp, hum);
+                const solarV = Number(record.solar_voltage ?? 0);
+                const batteryV = Number(record.battery_voltage ?? 0);
+                const current = Number(record.current ?? 0);
+                const power = Number(record.power ?? (batteryV * current));
+                const temp = Number(record.temperature ?? 0);
+                const humidity = Number(record.humidity ?? 0);
 
-                document.getElementById("wifi-status-text").innerText = "JSONBin Disambungkan";
-                document.getElementById("wifi-status-badge").className = "flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 font-medium transition-all";
+                // Kemas kini kad metrik
+                document.getElementById('metric-solar-voltage').textContent = solarV.toFixed(2);
+                document.getElementById('metric-voltage').textContent = batteryV.toFixed(2);
+                document.getElementById('metric-current').textContent = current.toFixed(2);
+                document.getElementById('metric-power').textContent = power.toFixed(2);
+                document.getElementById('metric-temp').textContent = temp.toFixed(1);
+                document.getElementById('metric-humidity').textContent = humidity.toFixed(1);
+
+                // Kemas kini gauge & bar
+                updateGauge('gauge-solar-voltage', 'solar-voltage-pct', solarV, 25);
+                updateGauge('gauge-voltage', 'voltage-pct', batteryV, 15);
+                updateGauge('gauge-current', 'current-pct', current, 10);
+
+                document.getElementById('temp-bar').style.width = `${Math.max(0, Math.min(100, (temp / 60) * 100))}%`;
+                document.getElementById('humidity-bar').style.width = `${Math.max(0, Math.min(100, humidity))}%`;
+
+                // Kira tenaga terkumpul (Wh & kWh)
+                const nowMs = Date.now();
+                const elapsedHours = (nowMs - lastTimestamp) / 3600000;
+                lastTimestamp = nowMs;
+                if (elapsedHours > 0 && elapsedHours < 1) {
+                    accumulatedEnergyWh += power * elapsedHours;
+                }
+                document.getElementById('metric-wh').textContent = accumulatedEnergyWh.toFixed(2);
+                document.getElementById('metric-energy').textContent = (accumulatedEnergyWh / 1000).toFixed(4);
+
+                // Cap masa MYT untuk graf & jadual
+                const mytTimeLabel = new Date().toLocaleTimeString('en-MY', {
+                    timeZone: 'Asia/Kuala_Lumpur',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: false
+                });
+                document.getElementById('last-update-time').textContent = `Kemas kini: ${mytTimeLabel}`;
+
+                // Semak had amaran
+                const vMax = Number(document.getElementById('th-v-max').value || 14.5);
+                const vMin = Number(document.getElementById('th-v-min').value || 10.5);
+                const aMax = Number(document.getElementById('th-a-max').value || 4.0);
+                const tMax = Number(document.getElementById('th-t-max').value || 50.0);
+
+                const isWarning = batteryV > vMax || batteryV < vMin || current > aMax || temp > tMax;
+                const statusLabel = isWarning ? "AMARAN" : "NORMAL";
+
+                const alertBox = document.getElementById('alert-container');
+                if (isWarning) {
+                    alertBox.className = "glass-card rounded-xl p-3.5 border border-red-500/40 bg-red-950/40 text-red-200 text-xs flex items-center gap-2";
+                    alertBox.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-red-400"></i><span><strong>Amaran Sistem:</strong> Bacaan melebihi had keselamatan yang ditetapkan.</span>`;
+                } else {
+                    alertBox.className = "hidden";
+                    alertBox.innerHTML = "";
+                }
+
+                // Kemas kini buffer graf
+                if (labelsBuffer.length >= MAX_POINTS) {
+                    labelsBuffer.shift();
+                    voltageBuffer.shift();
+                    currentBuffer.shift();
+                    powerBuffer.shift();
+                    tempBuffer.shift();
+                    humBuffer.shift();
+                }
+                labelsBuffer.push(mytTimeLabel);
+                voltageBuffer.push(solarV);
+                currentBuffer.push(current);
+                powerBuffer.push(power);
+                tempBuffer.push(temp);
+                humBuffer.push(humidity);
+
+                chartVC.update();
+                chartPower.update();
+                chartClimate.update();
+
+                // Tambah log baharu
+                dataLogs.unshift({
+                    id: logCounter++,
+                    time: mytTimeLabel,
+                    solarV: solarV.toFixed(2),
+                    batteryV: batteryV.toFixed(2),
+                    current: current.toFixed(2),
+                    power: power.toFixed(2),
+                    temp: temp.toFixed(1),
+                    humidity: humidity.toFixed(1),
+                    status: statusLabel
+                });
+
+                if (dataLogs.length > 200) dataLogs.pop();
+                filterLogs();
+
             } catch (error) {
-                console.error("Ralat mengambil data:", error);
-                document.getElementById("wifi-status-text").innerText = "Sambungan Terputus";
-                document.getElementById("wifi-status-badge").className = "flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-950/60 border border-red-500/30 text-red-400 font-medium transition-all";
+                console.error("Ralat sambungan JSONBin:", error);
+                setConnectedState(false);
+                document.getElementById('last-update-time').textContent = "Menunggu Data...";
             }
         }
 
-        function processIncomingData(solarV, batteryV, current, power, temp, hum) {
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString();
+        function filterLogs() {
+            const query = (document.getElementById('log-search').value || "").toLowerCase();
+            const statusFilter = document.getElementById('log-filter-status').value;
+            const tbody = document.getElementById('logs-table-body');
+            const noLogs = document.getElementById('no-logs-msg');
 
-            const currentTime = Date.now();
-            const timeDiffHours = (currentTime - lastTimestamp) / 3600000;
-            if (timeDiffHours > 0) {
-                accumulatedEnergyWh += (power * timeDiffHours);
-            }
-            lastTimestamp = currentTime;
-            const energyKWh = accumulatedEnergyWh / 1000;
+            const filtered = dataLogs.filter(item => {
+                const matchStatus = statusFilter === 'all' || item.status === statusFilter;
+                const matchQuery = !query ||
+                    item.time.toLowerCase().includes(query) ||
+                    item.status.toLowerCase().includes(query) ||
+                    item.solarV.includes(query) ||
+                    item.batteryV.includes(query);
+                return matchStatus && matchQuery;
+            });
 
-            const thVMax = parseFloat(document.getElementById('th-v-max').value) || 14.5;
-            const thVMin = parseFloat(document.getElementById('th-v-min').value) || 10.5;
-            const thAMax = parseFloat(document.getElementById('th-a-max').value) || 4.0;
-            const thTMax = parseFloat(document.getElementById('th-t-max').value) || 50.0;
-
-            let status = "NORMAL";
-            let alertMsgs = [];
-
-            if (batteryV > thVMax) { status = "AMARAN"; alertMsgs.push(`Overvoltage Bateri (${batteryV.toFixed(1)}V > ${thVMax}V)`); }
-            if (batteryV < thVMin) { status = "AMARAN"; alertMsgs.push(`Undervoltage Bateri (${batteryV.toFixed(1)}V < ${thVMin}V)`); }
-            if (current > thAMax) { status = "AMARAN"; alertMsgs.push(`Overcurrent (${current.toFixed(1)}A > ${thAMax}A)`); }
-            if (temp > thTMax) { status = "AMARAN"; alertMsgs.push(`Suhu Tinggi (${temp.toFixed(1)}°C > ${thTMax}°C)`); }
-
-            document.getElementById('last-update-time').innerText = timeStr;
-            renderBannerAlert(alertMsgs);
-
-            document.getElementById('metric-solar-voltage').innerText = solarV.toFixed(2);
-            document.getElementById('metric-voltage').innerText = batteryV.toFixed(2);
-            document.getElementById('metric-current').innerText = current.toFixed(2);
-            document.getElementById('metric-power').innerText = power.toFixed(2);
-            document.getElementById('metric-temp').innerText = temp.toFixed(1);
-            document.getElementById('metric-humidity').innerText = hum.toFixed(1);
-            document.getElementById('metric-energy').innerText = energyKWh.toFixed(4);
-            document.getElementById('metric-wh').innerText = accumulatedEnergyWh.toFixed(2);
-
-            updateGauge('gauge-solar-voltage', 'solar-voltage-pct', solarV, 25);
-            updateGauge('gauge-voltage', 'voltage-pct', batteryV, 15);
-            updateGauge('gauge-current', 'current-pct', current, 5);
-
-            document.getElementById('temp-bar').style.width = `${Math.min(100, (temp / 60) * 100)}%`;
-            document.getElementById('humidity-bar').style.width = `${Math.min(100, hum)}%`;
-
-            if (labelsBuffer.length >= MAX_POINTS) {
-                labelsBuffer.shift();
-                voltageBuffer.shift();
-                currentBuffer.shift();
-                powerBuffer.shift();
-                tempBuffer.shift();
-                humBuffer.shift();
-            }
-
-            labelsBuffer.push(timeStr);
-            voltageBuffer.push(solarV);
-            currentBuffer.push(current);
-            powerBuffer.push(power);
-            tempBuffer.push(temp);
-            humBuffer.push(hum);
-
-            chartVC.update();
-            chartPower.update();
-            chartClimate.update();
-
-            const logEntry = {
-                id: logCounter++,
-                time: timeStr,
-                solarV: solarV,
-                batteryV: batteryV,
-                current: current,
-                power: power,
-                temp: temp,
-                humidity: hum,
-                status: status
-            };
-            dataLogs.unshift(logEntry);
-            renderLogsTable();
-        }
-
-        function updateGauge(circleId, textId, value, max) {
-            const circle = document.getElementById(circleId);
-            const text = document.getElementById(textId);
-            const percentage = Math.min(100, Math.max(0, (value / max) * 100));
-            const offset = 100 - percentage;
-            circle.style.strokeDashoffset = offset;
-            text.innerText = `${Math.round(percentage)}%`;
-        }
-
-        function renderBannerAlert(messages) {
-            const container = document.getElementById('alert-container');
-            if (messages.length === 0) {
-                container.classList.add('hidden');
-                container.innerHTML = '';
+            if (filtered.length === 0) {
+                tbody.innerHTML = "";
+                noLogs.classList.remove('hidden');
                 return;
             }
 
-            container.classList.remove('hidden');
-            container.innerHTML = `
-                <div class="bg-red-950/80 border border-red-500/50 rounded-2xl p-4 flex items-center justify-between text-red-200">
-                    <div class="flex items-center gap-3">
-                        <i class="fa-solid fa-triangle-exclamation text-xl text-red-400 animate-bounce"></i>
-                        <div>
-                            <span class="font-bold text-sm">AMARAN KESELAMATAN SISTEM:</span>
-                            <span class="text-xs text-red-300 ml-2">${messages.join(' | ')}</span>
-                        </div>
-                    </div>
-                    <button onclick="this.parentElement.remove()" class="text-gray-400 hover:text-white text-xs">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
-            `;
-        }
+            noLogs.classList.add('hidden');
+            tbody.innerHTML = filtered.slice(0, 50).map(row => {
+                const badgeClass = row.status === "NORMAL"
+                    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                    : "bg-red-500/15 text-red-400 border border-red-500/30";
 
-        function renderLogsTable() {
-            const tbody = document.getElementById('logs-table-body');
-            const searchVal = document.getElementById('log-search').value.toLowerCase();
-            const filterStatus = document.getElementById('log-filter-status').value;
-            const noLogsMsg = document.getElementById('no-logs-msg');
-
-            tbody.innerHTML = '';
-
-            const filteredLogs = dataLogs.filter(log => {
-                const matchesSearch = log.time.toLowerCase().includes(searchVal) ||
-                                      log.solarV.toString().includes(searchVal) ||
-                                      log.batteryV.toString().includes(searchVal) ||
-                                      log.current.toString().includes(searchVal);
-                const matchesStatus = filterStatus === 'all' || log.status === filterStatus;
-                return matchesSearch && matchesStatus;
-            });
-
-            if (filteredLogs.length === 0) {
-                noLogsMsg.classList.remove('hidden');
-            } else {
-                noLogsMsg.classList.add('hidden');
-            }
-
-            filteredLogs.slice(0, 50).forEach(log => {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-gray-800/40 transition-colors";
-
-                const statusBadge = log.status === 'NORMAL'
-                    ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-semibold">NORMAL</span>`
-                    : `<span class="px-2 py-0.5 rounded-md bg-red-500/10 text-red-400 border border-red-500/20 text-[10px] font-semibold">AMARAN</span>`;
-
-                tr.innerHTML = `
-                    <td class="py-2.5 px-4 text-gray-500">${log.id}</td>
-                    <td class="py-2.5 px-4 text-gray-300 font-sans">${log.time}</td>
-                    <td class="py-2.5 px-4 text-yellow-300 font-semibold">${log.solarV.toFixed(2)}</td>
-                    <td class="py-2.5 px-4 text-amber-300 font-semibold">${log.batteryV.toFixed(2)}</td>
-                    <td class="py-2.5 px-4 text-blue-300 font-semibold">${log.current.toFixed(2)}</td>
-                    <td class="py-2.5 px-4 text-emerald-300 font-semibold">${log.power.toFixed(2)}</td>
-                    <td class="py-2.5 px-4 text-gray-300">${log.temp.toFixed(1)}</td>
-                    <td class="py-2.5 px-4 text-gray-300">${log.humidity.toFixed(1)}</td>
-                    <td class="py-2.5 px-4">${statusBadge}</td>
+                return `
+                    <tr class="hover:bg-gray-800/40 transition-colors">
+                        <td class="py-2.5 px-4 text-gray-500">${row.id}</td>
+                        <td class="py-2.5 px-4 text-gray-300">${row.time}</td>
+                        <td class="py-2.5 px-4 text-yellow-300">${row.solarV}</td>
+                        <td class="py-2.5 px-4 text-amber-300">${row.batteryV}</td>
+                        <td class="py-2.5 px-4 text-blue-300">${row.current}</td>
+                        <td class="py-2.5 px-4 text-emerald-300">${row.power}</td>
+                        <td class="py-2.5 px-4 text-rose-300">${row.temp}</td>
+                        <td class="py-2.5 px-4 text-cyan-300">${row.humidity}</td>
+                        <td class="py-2.5 px-4">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeClass}">${row.status}</span>
+                        </td>
+                    </tr>
                 `;
-                tbody.appendChild(tr);
-            });
+            }).join('');
         }
 
-        function filterLogs() { renderLogsTable(); }
-        function clearLogs() { dataLogs = []; renderLogsTable(); }
         function resetEnergyCounter() {
             accumulatedEnergyWh = 0.0;
-            document.getElementById('metric-energy').innerText = "0.0000";
-            document.getElementById('metric-wh').innerText = "0.00";
+            document.getElementById('metric-wh').textContent = "0.00";
+            document.getElementById('metric-energy').textContent = "0.0000";
+        }
+
+        function clearLogs() {
+            dataLogs = [];
+            logCounter = 1;
+            filterLogs();
         }
 
         function exportLogsCSV() {
-            if (dataLogs.length === 0) { alert('Tiada log data untuk dieksport!'); return; }
-            let csvContent = "data:text/csv;charset=utf-8,";
-            csvContent += "ID,Masa,Voltan Solar (V),Voltan Bateri (V),Arus (A),Kuasa (W),Suhu (C),Kelembapan (%),Status\n";
-            dataLogs.forEach(row => {
-                csvContent += `${row.id},${row.time},${row.solarV.toFixed(2)},${row.batteryV.toFixed(2)},${row.current.toFixed(2)},${row.power.toFixed(2)},${row.temp.toFixed(1)},${row.humidity.toFixed(1)},${row.status}\n`;
-            });
+            if (dataLogs.length === 0) return;
+            const headers = ["Bil", "Masa (MYT)", "Voltan Solar (V)", "Voltan Bateri (V)", "Arus (A)", "Kuasa (W)", "Suhu (C)", "Kelembapan (%)", "Status"];
+            const rows = dataLogs.map(r => [r.id, r.time, r.solarV, r.batteryV, r.current, r.power, r.temp, r.humidity, r.status]);
+            const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
             const encodedUri = encodeURI(csvContent);
             const link = document.createElement("a");
             link.setAttribute("href", encodedUri);
-            link.setAttribute("download", `solar_log_jsonbin_${new Date().toISOString().slice(0,10)}.csv`);
+            link.setAttribute("download", `solarwatch_log_${new Date().toISOString().slice(0, 10)}.csv`);
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
