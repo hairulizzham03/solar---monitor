@@ -1,4 +1,631 @@
-borderWidth: 2,
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Pemantauan Solar ESP32</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#fffbe1',
+                            100: '#fff3c2',
+                            400: '#facc15',
+                            500: '#eab308',
+                            600: '#ca8a04',
+                        },
+                        dark: {
+                            900: '#0b0f17',
+                            800: '#111827',
+                            700: '#1f2937',
+                            600: '#374151'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #090d16;
+            color: #f3f4f6;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .glass-card {
+            background: rgba(17, 24, 39, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .glass-card-hover:hover {
+            border-color: rgba(234, 179, 8, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(234, 179, 8, 0.1);
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0f17;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4b5563;
+        }
+
+        .gauge-circle {
+            transition: stroke-dashoffset 0.8s ease-in-out, stroke 0.3s;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; filter: drop-shadow(0 0 8px rgba(234, 179, 8, 0.6)); }
+            50% { opacity: 0.6; filter: drop-shadow(0 0 2px rgba(234, 179, 8, 0.2)); }
+        }
+        .solar-pulse {
+            animation: pulse-glow 3s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-12 text-gray-100">
+
+    <!-- Header / Navbar -->
+    <header class="sticky top-0 z-50 glass-card border-b border-gray-800/80 mb-6 px-4 lg:px-8 py-3">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl solar-pulse text-amber-400">
+                    <i class="fa-solid fa-solar-panel text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold bg-gradient-to-r from-amber-400 via-orange-400 to-yellow-200 bg-clip-text text-transparent">
+                        SolarWatch ESP32
+                    </h1>
+                    <p class="text-xs text-gray-400 flex items-center gap-2">
+                        <span>Sistem Pemantauan Tenaga Solar IoT</span>
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                <!-- Masa MYT -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-200">
+                    <i class="fa-regular fa-clock text-sky-400"></i>
+                    <div>
+                        <div id="myt-clock" class="font-mono font-semibold text-sky-300">--:--:-- MYT</div>
+                        <div id="myt-date" class="text-[10px] text-gray-400">Memuatkan tarikh...</div>
+                    </div>
+                </div>
+
+                <!-- Cuaca Pagoh -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-200">
+                    <span id="pagoh-weather-icon" class="text-base">⛅</span>
+                    <div>
+                        <div class="font-semibold text-amber-300">
+                            Pagoh: <span id="pagoh-temp">--.- °C</span>
+                        </div>
+                        <div id="pagoh-weather-desc" class="text-[10px] text-gray-400">Memuatkan cuaca...</div>
+                    </div>
+                </div>
+
+                <!-- Bin ID -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-300">
+                    <i class="fa-solid fa-network-wired text-amber-400"></i>
+                    <span class="text-gray-400">Bin ID:</span>
+                    <span id="esp-ip-display" class="font-mono text-amber-300 font-medium">6b0aaf7b...</span>
+                </div>
+
+                <!-- Status Sambungan -->
+                <div id="wifi-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-950/60 border border-red-500/30 text-red-400 font-medium transition-all">
+                    <span class="relative flex h-2.5 w-2.5">
+                      <span id="status-ping" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span id="status-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
+                    </span>
+                    <span id="wifi-status-text">Sambungan Terputus</span>
+                </div>
+
+                <!-- Kemas Kini Terakhir -->
+                <div class="px-3 py-1.5 rounded-lg bg-gray-800/80 border border-gray-700 text-gray-400 flex items-center gap-2">
+                    <i class="fa-solid fa-rotate text-gray-400"></i>
+                    <span id="last-update-time">Menunggu Data...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 lg:px-8 space-y-6">
+
+        <div id="alert-container" class="hidden"></div>
+
+        <!-- 1. KEY METRICS SECTION (6 Cards Grid) -->
+        <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
+
+            <!-- Card 1: Voltan Solar -->
+            <div class="glass-card glass-card-hover rounded-2xl p-5 relative overflow-hidden transition-all duration-300">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Voltan Solar</span>
+                    <span class="p-2 rounded-xl bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">
+                        <i class="fa-solid fa-sun text-lg"></i>
+                    </span>
+                </div>
+
+                <div class="flex items-center justify-between mt-1">
+                    <div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="metric-solar-voltage" class="text-3xl font-bold text-white tracking-tight">0.00</span>
+                            <span class="text-lg font-semibold text-yellow-400">V</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1">Panel Solar 18V</p>
+                    </div>
+
+                    <div class="relative w-16 h-16 flex items-center justify-center">
+                        <svg class="w-full h-full" viewBox="0 0 36 36">
+                            <path class="text-gray-800" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            <path id="gauge-solar-voltage" class="gauge-circle text-yellow-400" stroke-dasharray="100, 100" stroke-dashoffset="100" stroke-linecap="round" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        </svg>
+                        <span id="solar-voltage-pct" class="absolute text-[10px] font-bold text-gray-300">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Voltan Bateri -->
+            <div class="glass-card glass-card-hover rounded-2xl p-5 relative overflow-hidden transition-all duration-300">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Voltan Bateri</span>
+                    <span class="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        <i class="fa-solid fa-car-battery text-lg"></i>
+                    </span>
+                </div>
+
+                <div class="flex items-center justify-between mt-1">
+                    <div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="metric-voltage" class="text-3xl font-bold text-white tracking-tight">0.00</span>
+                            <span class="text-lg font-semibold text-amber-400">V</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1">Sasaran: 10.5V - 14.5V</p>
+                    </div>
+
+                    <div class="relative w-16 h-16 flex items-center justify-center">
+                        <svg class="w-full h-full" viewBox="0 0 36 36">
+                            <path class="text-gray-800" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            <path id="gauge-voltage" class="gauge-circle text-amber-400" stroke-dasharray="100, 100" stroke-dashoffset="100" stroke-linecap="round" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        </svg>
+                        <span id="voltage-pct" class="absolute text-[10px] font-bold text-gray-300">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 3: Arus Beban -->
+            <div class="glass-card glass-card-hover rounded-2xl p-5 relative overflow-hidden transition-all duration-300">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Arus Beban</span>
+                    <span class="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                        <i class="fa-solid fa-bolt text-lg"></i>
+                    </span>
+                </div>
+
+                <div class="flex items-center justify-between mt-1">
+                    <div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="metric-current" class="text-3xl font-bold text-white tracking-tight">0.00</span>
+                            <span class="text-lg font-semibold text-blue-400">A</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1">ACS712 Sensor (5A)</p>
+                    </div>
+
+                    <div class="relative w-16 h-16 flex items-center justify-center">
+                        <svg class="w-full h-full" viewBox="0 0 36 36">
+                            <path class="text-gray-800" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            <path id="gauge-current" class="gauge-circle text-blue-400" stroke-dasharray="100, 100" stroke-dashoffset="100" stroke-linecap="round" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        </svg>
+                        <span id="current-pct" class="absolute text-[10px] font-bold text-gray-300">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 4: Kuasa Semasa (Watts) -->
+            <div class="glass-card glass-card-hover rounded-2xl p-5 relative overflow-hidden transition-all duration-300">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Kuasa Real-time</span>
+                    <span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <i class="fa-solid fa-plug-circle-bolt text-lg"></i>
+                    </span>
+                </div>
+
+                <div class="mt-1">
+                    <div class="flex items-baseline gap-1">
+                        <span id="metric-power" class="text-3xl font-bold text-white tracking-tight">0.00</span>
+                        <span class="text-lg font-semibold text-emerald-400">W</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-2 flex items-center gap-1">
+                        <i class="fa-solid fa-calculator text-emerald-500"></i>
+                        <span>Kiraan: Voltan × Arus</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Card 5: Suhu & Kelembapan -->
+            <div class="glass-card glass-card-hover rounded-2xl p-5 relative overflow-hidden transition-all duration-300">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Cuaca / DHT11</span>
+                    <span class="p-2 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20">
+                        <i class="fa-solid fa-temperature-half text-lg"></i>
+                    </span>
+                </div>
+
+                <div class="mt-1 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-gray-400 flex items-center gap-1">
+                            <i class="fa-solid fa-thermometer-three-quarters text-red-400"></i> Suhu
+                        </span>
+                        <span class="font-bold text-white"><span id="metric-temp">0.0</span> °C</span>
+                    </div>
+                    <div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
+                        <div id="temp-bar" class="bg-gradient-to-r from-orange-500 to-red-500 h-full rounded-full" style="width: 0%"></div>
+                    </div>
+
+                    <div class="flex justify-between items-center pt-1">
+                        <span class="text-xs text-gray-400 flex items-center gap-1">
+                            <i class="fa-solid fa-droplet text-cyan-400"></i> Kelembapan
+                        </span>
+                        <span class="font-bold text-white"><span id="metric-humidity">0.0</span> %</span>
+                    </div>
+                    <div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
+                        <div id="humidity-bar" class="bg-gradient-to-r from-blue-500 to-cyan-400 h-full rounded-full" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 6: Jumlah Tenaga (kWh) -->
+            <div class="glass-card glass-card-hover rounded-2xl p-5 relative overflow-hidden transition-all duration-300">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Tenaga Terkumpul</span>
+                    <span class="p-2 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                        <i class="fa-solid fa-charging-station text-lg"></i>
+                    </span>
+                </div>
+
+                <div class="mt-1">
+                    <div class="flex items-baseline gap-1">
+                        <span id="metric-energy" class="text-3xl font-bold text-white tracking-tight">0.0000</span>
+                        <span class="text-lg font-semibold text-purple-400">kWh</span>
+                    </div>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-xs text-gray-400">Wh: <span id="metric-wh" class="text-gray-200 font-medium">0.00</span></span>
+                        <button onclick="resetEnergyCounter()" class="text-[10px] bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-0.5 rounded border border-gray-700 transition-colors">
+                            Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 2. MAIN CHARTS & CONTROL SECTION -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Chart 1: Voltan Solar & Arus -->
+                <div class="glass-card rounded-2xl p-5">
+                    <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+                        <div>
+                            <h2 class="text-base font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-amber-400"></i>
+                                Graph Voltan Solar (V) & Arus (A)
+                            </h2>
+                            <p class="text-xs text-gray-400">Trend masa nyata dari JSONBin / ESP32</p>
+                        </div>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="voltageCurrentChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Chart 2: Kuasa & Cuaca -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="glass-card rounded-2xl p-5">
+                        <h3 class="text-sm font-bold text-white mb-1 flex items-center gap-2">
+                            <i class="fa-solid fa-bolt-lightning text-emerald-400"></i> Kuasa Solar (W)
+                        </h3>
+                        <p class="text-xs text-gray-400 mb-3">Prestasi Output Kuasa</p>
+                        <div class="h-44 relative">
+                            <canvas id="powerChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="glass-card rounded-2xl p-5">
+                        <h3 class="text-sm font-bold text-white mb-1 flex items-center gap-2">
+                            <i class="fa-solid fa-cloud-sun text-cyan-400"></i> Suhu & Kelembapan
+                        </h3>
+                        <p class="text-xs text-gray-400 mb-3">Keadaan Persekitaran Panel</p>
+                        <div class="h-44 relative">
+                            <canvas id="climateChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls & Settings Column -->
+            <div class="space-y-6">
+                <!-- Status Sinkronisasi JSONBin -->
+                <div class="glass-card rounded-2xl p-5 border-l-4 border-l-amber-500">
+                    <h2 class="text-base font-bold text-white mb-1 flex items-center gap-2">
+                        <i class="fa-solid fa-rotate text-amber-400"></i>
+                        Status Pautan JSONBin
+                    </h2>
+                    <p id="jsonbin-sync-desc" class="text-xs text-gray-400 mb-4">Data ditarik secara automatik setiap 10 saat</p>
+
+                    <div class="space-y-3 text-xs">
+                        <div class="flex justify-between bg-gray-900/60 p-2.5 rounded-lg border border-gray-800">
+                            <span class="text-gray-400">Bin ID:</span>
+                            <span id="jsonbin-bin-id-display" class="font-mono text-amber-300">6b0aaf7b75de94618d313bff</span>
+                        </div>
+                        <div class="flex justify-between bg-gray-900/60 p-2.5 rounded-lg border border-gray-800">
+                            <span class="text-gray-400">Kekerapan Fetch:</span>
+                            <span id="jsonbin-fetch-interval-display" class="text-emerald-400 font-semibold">10 Saat</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threshold Alert Settings -->
+                <div class="glass-card rounded-2xl p-5">
+                    <h2 class="text-base font-bold text-white mb-1 flex items-center gap-2">
+                        <i class="fa-solid fa-bell text-red-400"></i>
+                        Tetapan Had Amaran
+                    </h2>
+                    <p class="text-xs text-gray-400 mb-3">Tetapkan had amaran keselamatan sistem</p>
+
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="text-gray-400 block mb-1">Voltan Max (V)</label>
+                            <input type="number" id="th-v-max" value="14.5" step="0.1" class="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white font-semibold focus:outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label class="text-gray-400 block mb-1">Voltan Min (V)</label>
+                            <input type="number" id="th-v-min" value="10.5" step="0.1" class="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white font-semibold focus:outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label class="text-gray-400 block mb-1">Arus Max (A)</label>
+                            <input type="number" id="th-a-max" value="4.0" step="0.1" class="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white font-semibold focus:outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label class="text-gray-400 block mb-1">Suhu Max (°C)</label>
+                            <input type="number" id="th-t-max" value="50.0" step="1" class="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white font-semibold focus:outline-none focus:border-amber-500">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 3. REAL-TIME DATA LOGS TABLE -->
+        <section class="glass-card rounded-2xl p-5">
+            <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-amber-400"></i>
+                        Log Terperinci Bacaan Sensor
+                    </h2>
+                    <p class="text-xs text-gray-400">Rekod data masa nyata diterima dari JSONBin</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-xs text-gray-400"></i>
+                        <input type="text" id="log-search" oninput="filterLogs()" placeholder="Cari log..." class="bg-gray-900 border border-gray-700 text-xs text-white rounded-xl pl-8 pr-3 py-1.5 focus:outline-none focus:border-amber-500 w-40 md:w-56">
+                    </div>
+
+                    <select id="log-filter-status" onchange="filterLogs()" class="bg-gray-900 border border-gray-700 text-xs text-white rounded-xl px-3 py-1.5 focus:outline-none focus:border-amber-500">
+                        <option value="all">Semua Status</option>
+                        <option value="NORMAL">Normal</option>
+                        <option value="AMARAN">Amaran</option>
+                    </select>
+
+                    <button onclick="exportLogsCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 shadow-md">
+                        <i class="fa-solid fa-file-csv text-sm"></i>
+                        <span>Eksport CSV</span>
+                    </button>
+
+                    <button onclick="clearLogs()" class="bg-gray-800 hover:bg-red-900/50 text-gray-300 hover:text-red-300 font-medium text-xs px-3 py-1.5 rounded-xl border border-gray-700 transition-all">
+                        Padam Log
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs text-gray-300">
+                    <thead class="bg-gray-900/80 text-gray-400 uppercase font-semibold border-b border-gray-800">
+                        <tr>
+                            <th class="py-3 px-4">#</th>
+                            <th class="py-3 px-4">Masa</th>
+                            <th class="py-3 px-4">Voltan Solar (V)</th>
+                            <th class="py-3 px-4">Voltan Bateri (V)</th>
+                            <th class="py-3 px-4">Arus (A)</th>
+                            <th class="py-3 px-4">Kuasa (W)</th>
+                            <th class="py-3 px-4">Suhu (°C)</th>
+                            <th class="py-3 px-4">Kelembapan (%)</th>
+                            <th class="py-3 px-4">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs-table-body" class="divide-y divide-gray-800/60 font-mono">
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="no-logs-msg" class="text-center py-8 text-gray-500 text-xs hidden">
+                Tiada rekod data dijumpai.
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-7xl mx-auto px-4 lg:px-8 mt-8 text-center text-xs text-gray-500">
+        <p>Sistem Pemantauan Solar ESP32 &copy; 2026 | JSONBin Real-time IoT Dashboard</p>
+    </footer>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        const BIN_ID = "6b0aaf7b75de94618d313bff";
+        const MASTER_KEY = "$2a$10$Vy9hrlSmrNa4RvzEXvVSP.Tr9phHdqhBk1KfRAqZCugSM69gdXuqq";
+        const URL = `https://api.jsonbin.io/v3/b/${BIN_ID}/latest`;
+        const FETCH_INTERVAL_MS = 10000; // 10 saat
+
+        let dataLogs = [];
+        let logCounter = 1;
+        let accumulatedEnergyWh = 0.0;
+        let lastTimestamp = Date.now();
+
+        let chartVC = null;
+        let chartPower = null;
+        let chartClimate = null;
+
+        const MAX_POINTS = 20;
+        let labelsBuffer = [];
+        let voltageBuffer = [];
+        let currentBuffer = [];
+        let powerBuffer = [];
+        let tempBuffer = [];
+        let humBuffer = [];
+
+        window.onload = function() {
+            syncStatusCardInfo(FETCH_INTERVAL_MS);
+            initCharts();
+            updateMYTClock();
+            setInterval(updateMYTClock, 1000);
+
+            fetchPagohWeather();
+            setInterval(fetchPagohWeather, 600000);
+
+            fetchDataFromJSONBin();
+            setInterval(fetchDataFromJSONBin, FETCH_INTERVAL_MS);
+        };
+
+        function syncStatusCardInfo(intervalMs) {
+            const sec = Math.round(intervalMs / 1000);
+            const headerBin = document.getElementById('esp-ip-display');
+            if (headerBin) headerBin.textContent = BIN_ID.slice(0, 8) + '...';
+
+            const descEl = document.getElementById('jsonbin-sync-desc');
+            if (descEl) descEl.textContent = `Data ditarik secara automatik setiap ${sec} saat`;
+
+            const binDisplay = document.getElementById('jsonbin-bin-id-display');
+            if (binDisplay) binDisplay.textContent = BIN_ID;
+
+            const intervalDisplay = document.getElementById('jsonbin-fetch-interval-display');
+            if (intervalDisplay) intervalDisplay.textContent = `${sec} Saat`;
+        }
+
+        function updateMYTClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-MY', {
+                timeZone: 'Asia/Kuala_Lumpur',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            }).toUpperCase() + ' MYT';
+
+            const dateStr = now.toLocaleDateString('ms-MY', {
+                timeZone: 'Asia/Kuala_Lumpur',
+                weekday: 'short',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+
+            const clockEl = document.getElementById('myt-clock');
+            const dateEl = document.getElementById('myt-date');
+            if (clockEl) clockEl.textContent = timeStr;
+            if (dateEl) dateEl.textContent = dateStr;
+        }
+
+        async function fetchPagohWeather() {
+            const lat = 2.1489;
+            const lon = 102.7711;
+            const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKuala_Lumpur`;
+
+            try {
+                const res = await fetch(weatherUrl);
+                if (!res.ok) throw new Error('Weather fetch failed');
+                const wData = await res.json();
+                if (wData && wData.current) {
+                    const temp = Number(wData.current.temperature_2m).toFixed(1);
+                    const hum = wData.current.relative_humidity_2m;
+                    const code = wData.current.weather_code;
+                    const info = mapWeatherCode(code);
+
+                    document.getElementById('pagoh-temp').textContent = `${temp} °C`;
+                    document.getElementById('pagoh-weather-desc').textContent = `${info.label} • Lembap ${hum}%`;
+                    document.getElementById('pagoh-weather-icon').textContent = info.icon;
+                }
+            } catch (err) {
+                document.getElementById('pagoh-weather-desc').textContent = 'Cuaca luar talian';
+            }
+        }
+
+        function mapWeatherCode(code) {
+            if (code === 0) return { label: 'Cerah', icon: '☀️' };
+            if (code >= 1 && code <= 3) return { label: 'Separa Mendung', icon: '⛅' };
+            if (code === 45 || code === 48) return { label: 'Berkabus', icon: '🌫️' };
+            if (code >= 51 && code <= 67) return { label: 'Hujan Renyai', icon: '🌦️' };
+            if (code >= 80 && code <= 82) return { label: 'Hujan Lebat', icon: '🌧️' };
+            if (code >= 95) return { label: 'Ribut Petir', icon: '⛈️' };
+            return { label: 'Mendung', icon: '☁️' };
+        }
+
+        function initCharts() {
+            const chartFont = { family: 'Inter', size: 10 };
+            const gridColor = 'rgba(255, 255, 255, 0.05)';
+            const tickColor = '#9ca3af';
+
+            const ctxVC = document.getElementById('voltageCurrentChart').getContext('2d');
+            chartVC = new Chart(ctxVC, {
+                type: 'line',
+                data: {
+                    labels: labelsBuffer,
+                    datasets: [
+                        {
+                            label: 'Voltan Solar (V)',
+                            data: voltageBuffer,
+                            borderColor: '#facc15',
+                            backgroundColor: 'rgba(250, 204, 21, 0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.3,
+                            yAxisID: 'yV'
+                        },
+                        {
+                            label: 'Arus (A)',
+                            data: currentBuffer,
+                            borderColor: '#60a5fa',
+                            borderWidth: 2,
                             fill: false,
                             tension: 0.3,
                             yAxisID: 'yA'
@@ -92,26 +719,6 @@ borderWidth: 2,
                     }
                 }
             });
-
-            syncStatusCardInfo(10000);
-        }
-
-        function syncStatusCardInfo(intervalMs) {
-            const sec = Math.round(intervalMs / 1000);
-            const headerBin = document.getElementById('esp-ip-display');
-            if (headerBin) headerBin.textContent = BIN_ID.slice(0, 8) + '...';
-
-            const statusCard = document.querySelector('.border-l-amber-500');
-            if (!statusCard) return;
-
-            const descEl = statusCard.querySelector('p');
-            if (descEl) descEl.textContent = `Data ditarik secara automatik setiap ${sec} saat`;
-
-            const monoSpans = statusCard.querySelectorAll('span.font-mono');
-            if (monoSpans.length > 0) monoSpans[0].textContent = BIN_ID;
-
-            const boldSpans = statusCard.querySelectorAll('span.font-semibold');
-            if (boldSpans.length > 0) boldSpans[0].textContent = `${sec} Saat`;
         }
 
         async function fetchDataFromJSONBin() {
@@ -309,12 +916,12 @@ borderWidth: 2,
             const rows = dataLogs.map(r => [r.id, r.time, r.solarVoltage, r.batteryVoltage, r.current, r.power, r.temperature, r.humidity, r.status]);
             const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `solarwatch_logs_${new Date().toISOString().slice(0, 10)}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
+            const link = document.createElement('a');
+            const objectUrl = window.URL.createObjectURL(blob);
+            link.href = objectUrl;
+            link.download = `solarwatch_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+            window.URL.revokeObjectURL(objectUrl);
         }
 
         function clearLogs() {
