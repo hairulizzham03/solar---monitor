@@ -492,8 +492,8 @@
 
     <!-- JAVASCRIPT LOGIC -->
     <script>
-        const BIN_ID = "6aea11c0ffd5d16053a31c40";
-        const MASTER_KEY = "$2a$10$SQOqRA/TwnZKAsv1bzgDYeipSv.zdItmedzm7YDmV9FJhkUH1PXEa";
+        const BIN_ID = "6b0aaf7b75de94618d313bff";
+        const MASTER_KEY = "$2a$10$Vy9hrlSmrNa4RvzEXvVSP.Tr9phHdqhBk1KfRAqZCugSM69gdXuqq";
         const URL = `https://api.jsonbin.io/v3/b/${BIN_ID}/latest`;
 
         let dataLogs = [];
@@ -522,7 +522,7 @@
             setInterval(fetchPagohWeather, 600000); // Kemas kini cuaca Pagoh setiap 10 minit
 
             fetchDataFromJSONBin();
-            setInterval(fetchDataFromJSONBin, 3000); // Tarik data setiap 3 saat
+            setInterval(fetchDataFromJSONBin, 10000); // Tarik data setiap 10 saat
         };
 
         // 1. Jam Masa Nyata MYT (Asia/Kuala_Lumpur)
